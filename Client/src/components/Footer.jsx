@@ -18,9 +18,30 @@ function Footer() {
           </p>
 
           <div className="mt-6 flex flex-wrap gap-x-4 gap-y-2">
-            <span className="text-sm hover:text-orange-500 cursor-pointer">Instagram</span>
-            <span className="text-sm hover:text-orange-500 cursor-pointer">Facebook</span>
-            <span className="text-sm hover:text-orange-500 cursor-pointer">YouTube</span>
+            <a
+              href="https://www.linkedin.com/in/anshul-gothwal-49609a269/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm hover:text-orange-500"
+            >
+              LinkedIn
+            </a>
+            <a
+              href="https://anshul-portfolio-steel.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm hover:text-orange-500"
+            >
+              Portfolio
+            </a>
+            <a
+              href="https://www.instagram.com/anshulgothwal_1206/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm hover:text-orange-500"
+            >
+              Instagram
+            </a>
           </div>
         </div>
 
