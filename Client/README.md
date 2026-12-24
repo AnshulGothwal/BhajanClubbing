@@ -9,8 +9,9 @@ npm install
 npm run dev
 ```
 
-The client uses the existing Express API at `http://localhost:5000/api` by default.
-Set `VITE_API_BASE_URL` in a local `.env` file to override the API base URL.
+The client uses the deployed Express API at `https://bhajanclub-backend.onrender.com/api`
+by default. Set `VITE_API_BASE_URL` in a `.env` file to override the API base URL
+(for example, to use a locally running backend during development).
 
 ## API integration
 
