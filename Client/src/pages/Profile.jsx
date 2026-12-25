@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ClipboardList, RefreshCw, Ticket, UserRound } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  ClipboardList,
+  RefreshCw,
+  Ticket,
+  UserRound,
+} from "lucide-react";
+import { toast } from "react-toastify";
 import { useAuth } from "../context/useAuth";
 import {
   getApiErrorMessage,
@@ -49,8 +57,8 @@ function Profile() {
   const [bookings, setBookings] = useState([]);
   const [venueBookings, setVenueBookings] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [actionError, setActionError] = useState("");
   const [actionLoading, setActionLoading] = useState("");
+  const [pendingCancellation, setPendingCancellation] = useState(null);
   const [editingBookingId, setEditingBookingId] = useState("");
   const [editingQuantity, setEditingQuantity] = useState(1);
   const [editingVenueId, setEditingVenueId] = useState("");
@@ -72,13 +80,15 @@ function Profile() {
       ]);
 
       if (active && bookingsResult.status === "fulfilled") {
-        setBookings(bookingsResult.value);
+        setBookings(bookingsResult.value.filter((booking) => booking.bookingStatus === "confirmed"));
       } else if (active && bookingsResult.status === "rejected") {
         setBookingsError(getApiErrorMessage(bookingsResult.reason, "Unable to load your bookings."));
       }
 
       if (active && venueBookingsResult.status === "fulfilled") {
-        setVenueBookings(venueBookingsResult.value);
+        setVenueBookings(
+          venueBookingsResult.value.filter((booking) => booking.bookingStatus === "confirmed"),
+        );
       } else if (active && venueBookingsResult.status === "rejected") {
         setVenueBookingsError(
           getApiErrorMessage(venueBookingsResult.reason, "Unable to load your venue bookings."),
@@ -86,7 +96,7 @@ function Profile() {
       }
 
       if (active && ordersResult.status === "fulfilled") {
-        setOrders(ordersResult.value);
+        setOrders(ordersResult.value.filter((order) => order.orderStatus === "confirmed"));
       } else if (active && ordersResult.status === "rejected") {
         setOrdersError(getApiErrorMessage(ordersResult.reason, "Unable to load your food orders."));
       }
@@ -109,75 +119,86 @@ function Profile() {
   }
 
   async function handleCancelBooking(bookingId) {
-    if (!window.confirm("Cancel this event booking?")) return;
-    setActionError("");
     setActionLoading(`booking-cancel-${bookingId}`);
     try {
       await cancelBooking(bookingId);
       setBookings((current) => current.filter((item) => item._id !== bookingId));
+      toast.success("Event booking cancelled.");
     } catch (error) {
-      setActionError(getActionErrorMessage(error, "Unable to cancel this booking."));
+      toast.error(getActionErrorMessage(error, "Unable to cancel this booking."));
     } finally {
       setActionLoading("");
     }
   }
 
   async function handleUpdateBooking(bookingId) {
-    setActionError("");
     setActionLoading(`booking-edit-${bookingId}`);
     try {
       const updated = await updateBooking(bookingId, editingQuantity);
       setBookings((current) => current.map((item) => item._id === bookingId ? updated : item));
       setEditingBookingId("");
+      toast.success("Ticket quantity updated.");
     } catch (error) {
-      setActionError(getActionErrorMessage(error, "Unable to update this booking."));
+      toast.error(getActionErrorMessage(error, "Unable to update this booking."));
     } finally {
       setActionLoading("");
     }
   }
 
   async function handleCancelVenueBooking(bookingId) {
-    if (!window.confirm("Cancel this venue booking?")) return;
-    setActionError("");
     setActionLoading(`venue-cancel-${bookingId}`);
     try {
       await cancelVenueBooking(bookingId);
       setVenueBookings((current) => current.filter((item) => item._id !== bookingId));
+      toast.success("Venue booking cancelled.");
     } catch (error) {
-      setActionError(getActionErrorMessage(error, "Unable to cancel this venue booking."));
+      toast.error(getActionErrorMessage(error, "Unable to cancel this venue booking."));
     } finally {
       setActionLoading("");
     }
   }
 
   async function handleUpdateVenueBooking(bookingId) {
-    setActionError("");
     setActionLoading(`venue-edit-${bookingId}`);
     try {
       const updated = await updateVenueBooking(bookingId, venueEdit);
       setVenueBookings((current) => current.map((item) => item._id === bookingId ? updated : item));
       setEditingVenueId("");
       setVenueEdit(null);
+      toast.success("Venue booking updated.");
     } catch (error) {
-      setActionError(getActionErrorMessage(error, "Unable to update this venue booking."));
+      toast.error(getActionErrorMessage(error, "Unable to update this venue booking."));
     } finally {
       setActionLoading("");
     }
   }
 
   async function handleCancelOrder(orderId) {
-    if (!window.confirm("Cancel this food order and refund its tokens?")) return;
-    setActionError("");
     setActionLoading(`order-cancel-${orderId}`);
     try {
       const result = await cancelOrder(orderId);
       setOrders((current) => current.filter((item) => item._id !== orderId));
       updateUser({ tokens: result.remainingTokens });
+      toast.success("Food order cancelled. Tokens have been refunded.");
     } catch (error) {
-      setActionError(getActionErrorMessage(error, "Unable to cancel this food order."));
+      toast.error(getActionErrorMessage(error, "Unable to cancel this food order."));
     } finally {
       setActionLoading("");
     }
+  }
+
+  function requestCancellation(type, id) {
+    setPendingCancellation({ type, id });
+  }
+
+  function confirmCancellation() {
+    const pending = pendingCancellation;
+    setPendingCancellation(null);
+    if (!pending) return;
+
+    if (pending.type === "booking") handleCancelBooking(pending.id);
+    if (pending.type === "venue") handleCancelVenueBooking(pending.id);
+    if (pending.type === "order") handleCancelOrder(pending.id);
   }
 
   return (
@@ -202,11 +223,6 @@ function Profile() {
 
       <section className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:space-y-12 sm:px-6 sm:py-12 md:py-16">
         {loading && <div role="status" className="py-8 text-center text-gray-500">Loading your account...</div>}
-        {actionError && (
-          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {actionError}
-          </p>
-        )}
 
         <section>
           <div className="mb-5 flex items-center gap-3">
@@ -275,7 +291,7 @@ function Profile() {
                           <button type="button" onClick={() => { setEditingBookingId(booking._id); setEditingQuantity(booking.quantity); }} className="rounded-lg border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">
                             Change quantity
                           </button>
-                          <button type="button" disabled={actionLoading === `booking-cancel-${booking._id}`} onClick={() => handleCancelBooking(booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">
+                          <button type="button" disabled={actionLoading === `booking-cancel-${booking._id}`} onClick={() => requestCancellation("booking", booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">
                             Cancel booking
                           </button>
                         </>
@@ -349,7 +365,7 @@ function Profile() {
                                 purpose: booking.purpose || "",
                               });
                             }} className="rounded-lg border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">Change booking</button>
-                            <button type="button" disabled={actionLoading === `venue-cancel-${booking._id}`} onClick={() => handleCancelVenueBooking(booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Cancel booking</button>
+                            <button type="button" disabled={actionLoading === `venue-cancel-${booking._id}`} onClick={() => requestCancellation("venue", booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Cancel booking</button>
                           </div>
                         )}
                       </div>
@@ -401,7 +417,7 @@ function Profile() {
                     <button
                       type="button"
                       disabled={actionLoading === `order-cancel-${order._id}`}
-                      onClick={() => handleCancelOrder(order._id)}
+                      onClick={() => requestCancellation("order", order._id)}
                       className="mt-4 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50"
                     >
                       Cancel order
@@ -424,6 +440,53 @@ function Profile() {
           </button>
         )}
       </section>
+      {pendingCancellation && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#21140f]/60 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPendingCancellation(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-confirmation-title"
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-50 text-orange-600">
+              <AlertTriangle size={26} aria-hidden="true" />
+            </div>
+            <h2 id="cancel-confirmation-title" className="mt-5 text-center text-xl font-bold text-gray-900">
+              Cancel this {pendingCancellation.type === "venue"
+                ? "venue booking"
+                : pendingCancellation.type === "order"
+                  ? "food order"
+                  : "event booking"}?
+            </h2>
+            <p className="mt-2 text-center text-sm leading-6 text-gray-500">
+              {pendingCancellation.type === "order"
+                ? "This order will be cancelled and its tokens will be refunded."
+                : "This booking will be cancelled and removed from your profile."}
+            </p>
+            <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() => setPendingCancellation(null)}
+                className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+              >
+                Keep it
+              </button>
+              <button
+                type="button"
+                onClick={confirmCancellation}
+                className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700"
+              >
+                Yes, cancel
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, X } from "lucide-react";
+import { toast } from "react-toastify";
 import FoodSelection from "./FoodSelection";
 import { useAuth } from "../context/useAuth";
 import {
@@ -95,20 +96,26 @@ function BookingModel({ event, onClose }) {
     try {
       const booking = await createBooking({ eventId: event._id, quantity });
       setBookingResult(booking.booking);
+      toast.success("Your event booking is confirmed.");
 
       if (selectedFoodItems.length > 0) {
         try {
           const order = await createOrder(selectedFoodItems);
           setOrderResult(order);
           updateUser({ tokens: order.remainingTokens });
+          toast.success("Your food order has been placed.");
         } catch (requestError) {
+          const message = getApiErrorMessage(requestError, "Please try placing the food order again.");
           setFoodOrderError(
-            `Your tickets are confirmed, but the food order failed: ${getApiErrorMessage(requestError, "Please try placing the food order again.")}`,
+            `Your tickets are confirmed, but the food order failed: ${message}`,
           );
+          toast.error(`Food order failed: ${message}`);
         }
       }
     } catch (requestError) {
-      setBookingError(getApiErrorMessage(requestError, "Unable to complete your booking."));
+      const message = getApiErrorMessage(requestError, "Unable to complete your booking.");
+      setBookingError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }

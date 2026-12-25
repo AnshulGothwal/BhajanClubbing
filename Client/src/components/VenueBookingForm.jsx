@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, Users } from "lucide-react";
+import { toast } from "react-toastify";
 import { useAuth } from "../context/useAuth";
 import { createVenueBooking, getApiErrorMessage } from "../services/api";
 
@@ -83,8 +84,11 @@ function VenueBookingForm({ venue }) {
         attendees: attendeeCount,
         purpose,
       }));
+      toast.success("Your venue booking is confirmed.");
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError, "Unable to complete this venue booking."));
+      const message = getApiErrorMessage(requestError, "Unable to complete this venue booking.");
+      setError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
