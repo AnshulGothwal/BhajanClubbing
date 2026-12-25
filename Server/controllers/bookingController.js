@@ -117,4 +117,86 @@ const createBooking = async (req, res) => {
   }
 };
 
-module.exports = { createBooking, getMyBookings };
+const updateBooking = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const quantity = Number(req.body.quantity);
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return res.status(400).json({ message: "Please enter a valid ticket quantity." });
+    }
+
+    const booking = await Booking.findOne({ _id: id, user: req.user.id });
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found." });
+    }
+    if (booking.bookingStatus !== "confirmed") {
+      return res.status(400).json({ message: "Cancelled bookings cannot be changed." });
+    }
+
+    const event = await Event.findById(booking.event);
+    if (!event) {
+      return res.status(404).json({ message: "Event not found." });
+    }
+
+    const difference = quantity - booking.quantity;
+    if (difference > 0) {
+      const updatedEvent = await Event.findOneAndUpdate(
+        {
+          _id: event._id,
+          $expr: { $lte: [{ $add: ["$bookedSeats", difference] }, "$totalSeats"] },
+        },
+        { $inc: { bookedSeats: difference } },
+        { new: true },
+      );
+      if (!updatedEvent) {
+        return res.status(400).json({ message: "Not enough tickets available." });
+      }
+    } else if (difference < 0) {
+      await Event.findByIdAndUpdate(event._id, { $inc: { bookedSeats: difference } });
+    }
+
+    booking.quantity = quantity;
+    booking.totalAmount = event.ticketPrice * quantity;
+    await booking.save();
+
+    await booking.populate([
+      { path: "event", select: "title date schedule ticketPrice" },
+      { path: "venue", select: "name city address" },
+    ]);
+
+    return res.status(200).json({
+      message: "Booking updated successfully.",
+      booking,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Unable to update booking.", error: error.message });
+  }
+};
+
+const cancelBooking = async (req, res) => {
+  try {
+    const booking = await Booking.findOne({
+      _id: req.params.id,
+      user: req.user.id,
+      bookingStatus: "confirmed",
+    });
+    if (!booking) {
+      return res.status(404).json({ message: "Active booking not found." });
+    }
+
+    await Event.findByIdAndUpdate(booking.event, { $inc: { bookedSeats: -booking.quantity } });
+    booking.bookingStatus = "cancelled";
+    if (booking.paymentStatus === "paid") booking.paymentStatus = "refunded";
+    await booking.save();
+
+    return res.status(200).json({
+      message: "Booking cancelled successfully.",
+      booking,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Unable to cancel booking.", error: error.message });
+  }
+};
+
+module.exports = { createBooking, getMyBookings, updateBooking, cancelBooking };

@@ -100,4 +100,31 @@ const createOrder = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, getMyOrders };
+const cancelOrder = async (req, res) => {
+  try {
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, orderStatus: "confirmed" },
+      { orderStatus: "cancelled" },
+      { new: true },
+    );
+    if (!order) {
+      return res.status(404).json({ message: "Active food order not found." });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $inc: { tokens: order.totalTokens } },
+      { new: true },
+    );
+
+    return res.status(200).json({
+      message: "Food order cancelled and tokens refunded.",
+      remainingTokens: user.tokens,
+      order,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Unable to cancel food order.", error: error.message });
+  }
+};
+
+module.exports = { createOrder, getMyOrders, cancelOrder };

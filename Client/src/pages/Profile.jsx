@@ -6,6 +6,11 @@ import {
   getMyBookings,
   getMyOrders,
   getMyVenueBookings,
+  updateBooking,
+  cancelBooking,
+  updateVenueBooking,
+  cancelVenueBooking,
+  cancelOrder,
 } from "../services/api";
 
 function formatDate(value) {
@@ -32,11 +37,24 @@ function formatBookingDate(value) {
     });
 }
 
+function getActionErrorMessage(error, fallback) {
+  if (error.response?.status === 404) {
+    return "This action is not available on the live server yet. Deploy the latest Server changes, then try again.";
+  }
+  return getApiErrorMessage(error, fallback);
+}
+
 function Profile() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [venueBookings, setVenueBookings] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [actionError, setActionError] = useState("");
+  const [actionLoading, setActionLoading] = useState("");
+  const [editingBookingId, setEditingBookingId] = useState("");
+  const [editingQuantity, setEditingQuantity] = useState(1);
+  const [editingVenueId, setEditingVenueId] = useState("");
+  const [venueEdit, setVenueEdit] = useState(null);
   const [bookingsError, setBookingsError] = useState("");
   const [venueBookingsError, setVenueBookingsError] = useState("");
   const [ordersError, setOrdersError] = useState("");
@@ -90,6 +108,78 @@ function Profile() {
     setReloadCount((currentCount) => currentCount + 1);
   }
 
+  async function handleCancelBooking(bookingId) {
+    if (!window.confirm("Cancel this event booking?")) return;
+    setActionError("");
+    setActionLoading(`booking-cancel-${bookingId}`);
+    try {
+      await cancelBooking(bookingId);
+      setBookings((current) => current.filter((item) => item._id !== bookingId));
+    } catch (error) {
+      setActionError(getActionErrorMessage(error, "Unable to cancel this booking."));
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  async function handleUpdateBooking(bookingId) {
+    setActionError("");
+    setActionLoading(`booking-edit-${bookingId}`);
+    try {
+      const updated = await updateBooking(bookingId, editingQuantity);
+      setBookings((current) => current.map((item) => item._id === bookingId ? updated : item));
+      setEditingBookingId("");
+    } catch (error) {
+      setActionError(getActionErrorMessage(error, "Unable to update this booking."));
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  async function handleCancelVenueBooking(bookingId) {
+    if (!window.confirm("Cancel this venue booking?")) return;
+    setActionError("");
+    setActionLoading(`venue-cancel-${bookingId}`);
+    try {
+      await cancelVenueBooking(bookingId);
+      setVenueBookings((current) => current.filter((item) => item._id !== bookingId));
+    } catch (error) {
+      setActionError(getActionErrorMessage(error, "Unable to cancel this venue booking."));
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  async function handleUpdateVenueBooking(bookingId) {
+    setActionError("");
+    setActionLoading(`venue-edit-${bookingId}`);
+    try {
+      const updated = await updateVenueBooking(bookingId, venueEdit);
+      setVenueBookings((current) => current.map((item) => item._id === bookingId ? updated : item));
+      setEditingVenueId("");
+      setVenueEdit(null);
+    } catch (error) {
+      setActionError(getActionErrorMessage(error, "Unable to update this venue booking."));
+    } finally {
+      setActionLoading("");
+    }
+  }
+
+  async function handleCancelOrder(orderId) {
+    if (!window.confirm("Cancel this food order and refund its tokens?")) return;
+    setActionError("");
+    setActionLoading(`order-cancel-${orderId}`);
+    try {
+      const result = await cancelOrder(orderId);
+      setOrders((current) => current.filter((item) => item._id !== orderId));
+      updateUser({ tokens: result.remainingTokens });
+    } catch (error) {
+      setActionError(getActionErrorMessage(error, "Unable to cancel this food order."));
+    } finally {
+      setActionLoading("");
+    }
+  }
+
   return (
     <div className="min-h-[65vh] bg-[#fffaf4]">
       <section className="bg-[#29170f] px-4 py-10 text-white sm:px-6 sm:py-12 md:py-16">
@@ -112,6 +202,11 @@ function Profile() {
 
       <section className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:space-y-12 sm:px-6 sm:py-12 md:py-16">
         {loading && <div role="status" className="py-8 text-center text-gray-500">Loading your account...</div>}
+        {actionError && (
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {actionError}
+          </p>
+        )}
 
         <section>
           <div className="mb-5 flex items-center gap-3">
@@ -137,7 +232,7 @@ function Profile() {
                     <h3 className="min-w-0 break-words text-base font-bold text-gray-900 sm:text-lg">
                       {booking.event?.title || "Event"}
                     </h3>
-                    <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold capitalize text-green-700">
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${booking.bookingStatus === "confirmed" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
                       {booking.bookingStatus}
                     </span>
                   </div>
@@ -154,6 +249,39 @@ function Profile() {
                       ₹{Number(booking.totalAmount).toLocaleString("en-IN")}
                     </span>
                   </div>
+                  {booking.bookingStatus === "confirmed" && (
+                    <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-gray-100 pt-4">
+                      {editingBookingId === booking._id ? (
+                        <>
+                          <label className="text-sm text-gray-600">
+                            Tickets
+                            <input
+                              type="number"
+                              min="1"
+                              value={editingQuantity}
+                              onChange={(event) => setEditingQuantity(Number(event.target.value))}
+                              className="mt-1 block w-24 rounded-lg border border-gray-200 px-3 py-2"
+                            />
+                          </label>
+                          <button type="button" disabled={actionLoading === `booking-edit-${booking._id}`} onClick={() => handleUpdateBooking(booking._id)} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                            Save
+                          </button>
+                          <button type="button" onClick={() => setEditingBookingId("")} className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-600">
+                            Close
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => { setEditingBookingId(booking._id); setEditingQuantity(booking.quantity); }} className="rounded-lg border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">
+                            Change quantity
+                          </button>
+                          <button type="button" disabled={actionLoading === `booking-cancel-${booking._id}`} onClick={() => handleCancelBooking(booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">
+                            Cancel booking
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
@@ -180,7 +308,7 @@ function Profile() {
                       <h4 className="min-w-0 break-words text-base font-bold text-gray-900 sm:text-lg">
                         {booking.venue?.name || "Venue"}
                       </h4>
-                      <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold capitalize text-green-700">
+                      <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${booking.bookingStatus === "confirmed" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
                         {booking.bookingStatus}
                       </span>
                     </div>
@@ -194,6 +322,37 @@ function Profile() {
                     </p>
                     {booking.purpose && (
                       <p className="mt-2 text-sm text-gray-500">Purpose: {booking.purpose}</p>
+                    )}
+                    {booking.bookingStatus === "confirmed" && (
+                      <div className="mt-4 border-t border-gray-100 pt-4">
+                        {editingVenueId === booking._id ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <input type="date" value={venueEdit?.bookingDate?.slice(0, 10) || ""} onChange={(event) => setVenueEdit((current) => ({ ...current, bookingDate: event.target.value }))} className="rounded-lg border border-gray-200 px-3 py-2" />
+                            <input type="number" min="1" value={venueEdit?.attendees || 1} onChange={(event) => setVenueEdit((current) => ({ ...current, attendees: Number(event.target.value) }))} className="rounded-lg border border-gray-200 px-3 py-2" />
+                            <input type="time" value={venueEdit?.startTime || ""} onChange={(event) => setVenueEdit((current) => ({ ...current, startTime: event.target.value }))} className="rounded-lg border border-gray-200 px-3 py-2" />
+                            <input type="time" value={venueEdit?.endTime || ""} onChange={(event) => setVenueEdit((current) => ({ ...current, endTime: event.target.value }))} className="rounded-lg border border-gray-200 px-3 py-2" />
+                            <textarea value={venueEdit?.purpose || ""} maxLength={500} onChange={(event) => setVenueEdit((current) => ({ ...current, purpose: event.target.value }))} className="sm:col-span-2 rounded-lg border border-gray-200 px-3 py-2" />
+                            <div className="sm:col-span-2 flex gap-2">
+                              <button type="button" disabled={actionLoading === `venue-edit-${booking._id}`} onClick={() => handleUpdateVenueBooking(booking._id)} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save</button>
+                              <button type="button" onClick={() => { setEditingVenueId(""); setVenueEdit(null); }} className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-600">Close</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => {
+                              setEditingVenueId(booking._id);
+                              setVenueEdit({
+                                bookingDate: String(booking.bookingDate).slice(0, 10),
+                                startTime: booking.startTime,
+                                endTime: booking.endTime,
+                                attendees: booking.attendees,
+                                purpose: booking.purpose || "",
+                              });
+                            }} className="rounded-lg border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">Change booking</button>
+                            <button type="button" disabled={actionLoading === `venue-cancel-${booking._id}`} onClick={() => handleCancelVenueBooking(booking._id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Cancel booking</button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </article>
                 ))}
@@ -235,9 +394,19 @@ function Profile() {
                     ))}
                   </ul>
                   <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-gray-100 pt-4 text-sm">
-                    <span className="capitalize text-gray-500">{order.orderStatus}</span>
+                    <span className={`capitalize ${order.orderStatus === "confirmed" ? "text-green-700" : "text-red-700"}`}>{order.orderStatus}</span>
                     <span className="font-bold text-orange-700">{order.totalTokens} tokens</span>
                   </div>
+                  {order.orderStatus === "confirmed" && (
+                    <button
+                      type="button"
+                      disabled={actionLoading === `order-cancel-${order._id}`}
+                      onClick={() => handleCancelOrder(order._id)}
+                      className="mt-4 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 disabled:opacity-50"
+                    >
+                      Cancel order
+                    </button>
+                  )}
                 </article>
               ))}
             </div>

@@ -112,6 +112,36 @@ export async function getMyOrders() {
   return data.orders;
 }
 
+export async function updateBooking(bookingId, quantity) {
+  const { data } = await api.patch(`/bookings/${bookingId}`, { quantity });
+  if (!data?.booking) throw new Error("The updated booking response is invalid.");
+  return data.booking;
+}
+
+export async function cancelBooking(bookingId) {
+  const { data } = await api.patch(`/bookings/${bookingId}/cancel`);
+  if (!data?.booking) throw new Error("The cancellation response is invalid.");
+  return data.booking;
+}
+
+export async function updateVenueBooking(bookingId, bookingDetails) {
+  const { data } = await api.patch(`/venue-bookings/${bookingId}`, bookingDetails);
+  if (!data?.venueBooking) throw new Error("The updated venue booking response is invalid.");
+  return data.venueBooking;
+}
+
+export async function cancelVenueBooking(bookingId) {
+  const { data } = await api.patch(`/venue-bookings/${bookingId}/cancel`);
+  if (!data?.venueBooking) throw new Error("The cancellation response is invalid.");
+  return data.venueBooking;
+}
+
+export async function cancelOrder(orderId) {
+  const { data } = await api.patch(`/orders/${orderId}/cancel`);
+  if (!data?.order) throw new Error("The cancellation response is invalid.");
+  return data;
+}
+
 export async function registerUser(userDetails) {
   const { data } = await api.post("/auth/register", userDetails);
   return data;
